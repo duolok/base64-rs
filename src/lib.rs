@@ -32,7 +32,33 @@ pub enum DecodeError {
 }
 
 pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
-    todo!()
+    let mut out = Vec::new();
+    for chunk in input.as_bytes().chunks(4) {
+        let pad = chunk.iter().filter(|&&b| b == b'=').count();
+        let i0 = value(chunk[0])?;
+        let i1 = value(chunk[1])?;
+        let i2 = value(chunk[2])?;
+        let i3 = value(chunk[3])?;
+
+        let n = (i0 << 18) | (i1 << 12) | (i2 << 6) | i3;
+
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        out.extend_from_slice(&bytes[..3 - pad]);
+    }
+
+    Ok(out)
+}
+
+fn value(c: u8) -> Result<u32, DecodeError> {
+    match c {
+        b'A'..=b'Z' => Ok((c - b'A') as u32),
+        b'a'..=b'z' => Ok((c - b'a' + 26) as u32),
+        b'0'..=b'9' => Ok((c - b'0' + 52) as u32),
+        b'+' => Ok(62),
+        b'/' => Ok(63),
+        b'=' => Ok(0),
+        _ => Err(DecodeError::InvalidChar(c as char)),
+    }
 }
 
 #[cfg(test)]
