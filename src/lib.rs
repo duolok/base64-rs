@@ -33,7 +33,7 @@ pub enum DecodeError {
 }
 
 pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
-    if input.len() % 4 != 0 {
+    if !input.len().is_multiple_of(4) {
         return Err(DecodeError::InvalidLength);
     }
 
