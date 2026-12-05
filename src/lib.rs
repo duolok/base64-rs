@@ -29,12 +29,24 @@ pub fn encode(input: &[u8]) -> String {
 pub enum DecodeError {
     InvalidLength,
     InvalidChar(char),
+    InvalidPadding,
 }
 
 pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
+    if input.len() % 4 != 0 {
+        return Err(DecodeError::InvalidLength);
+    }
+
+    let chunk_count = input.len() / 4;
     let mut out = Vec::new();
-    for chunk in input.as_bytes().chunks(4) {
+    for (i, chunk) in input.as_bytes().chunks(4).enumerate() {
         let pad = chunk.iter().filter(|&&b| b == b'=').count();
+        let is_last = i + 1 == chunk_count;
+
+        if pad > 2 || (pad > 0 && !is_last) || chunk[..4 - pad].contains(&b'=') {
+            return Err(DecodeError::InvalidPadding);
+        }
+
         let i0 = value(chunk[0])?;
         let i1 = value(chunk[1])?;
         let i2 = value(chunk[2])?;
@@ -66,7 +78,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn step1_encode_three_bytes() {
+    fn encode_three_bytes() {
         assert_eq!(encode(b"foo"), "Zm9v");
         assert_eq!(encode(b"Man"), "TWFu");
         assert_eq!(encode(b"foobar"), "Zm9vYmFy");
@@ -83,16 +95,25 @@ mod tests {
     ];
 
     #[test]
-    fn step2_encode_with_padding() {
+    fn encode_with_padding() {
         for (plain, encoded) in CASES {
             assert_eq!(encode(plain.as_bytes()), *encoded);
         }
     }
 
     #[test]
-    fn step3_decode() {
+    fn decode_valid() {
         for (plain, encoded) in CASES {
             assert_eq!(decode(encoded).unwrap(), plain.as_bytes());
         }
+    }
+
+    #[test]
+    fn decode_errors() {
+        assert_eq!(decode("Zm9"), Err(DecodeError::InvalidLength));
+        assert_eq!(decode("Zm9*"), Err(DecodeError::InvalidChar('*')));
+        assert!(decode("====").is_err());
+        assert!(decode("Z=9v").is_err());
+        assert!(decode("Zg==Zm9v").is_err());
     }
 }
