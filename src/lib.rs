@@ -38,7 +38,7 @@ pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
     }
 
     let chunk_count = input.len() / 4;
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(input.len() / 4 * 3);
     for (i, chunk) in input.as_bytes().chunks(4).enumerate() {
         let pad = chunk.iter().filter(|&&b| b == b'=').count();
         let is_last = i + 1 == chunk_count;
