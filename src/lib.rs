@@ -1,5 +1,16 @@
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+const DECODE: [u8; 256] = {
+    let mut t = [0xFFu8; 256];
+    let mut i = 0;
+    while i < 64 {
+        t[ALPHABET[i] as usize] = i as u8;
+        i += 1
+    }
+    t[b'=' as usize] = 0;
+    t
+};
+
 pub fn encode(input: &[u8]) -> String {
     let mut out = String::new();
     for chunk in input.chunks(3) {
@@ -62,14 +73,9 @@ pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
 }
 
 fn value(c: u8) -> Result<u32, DecodeError> {
-    match c {
-        b'A'..=b'Z' => Ok((c - b'A') as u32),
-        b'a'..=b'z' => Ok((c - b'a' + 26) as u32),
-        b'0'..=b'9' => Ok((c - b'0' + 52) as u32),
-        b'+' => Ok(62),
-        b'/' => Ok(63),
-        b'=' => Ok(0),
-        _ => Err(DecodeError::InvalidChar(c as char)),
+    match DECODE[c as usize] {
+        0xFFu8 => Err(DecodeError::InvalidChar(c as char)),
+        v => Ok(v as u32),
     }
 }
 
