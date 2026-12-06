@@ -122,4 +122,27 @@ mod tests {
         assert!(decode("Z=9v").is_err());
         assert!(decode("Zg==Zm9v").is_err());
     }
+
+    #[test]
+    fn round_trip() {
+        let mut x: u32 = 0x1234_5678;
+        let mut next_byte = || {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        };
+
+        for len in 0..=300usize {
+            let data: Vec<u8> = (0..len).map(|_| next_byte()).collect();
+            let encoded = encode(&data);
+
+            assert_eq!(
+                encoded.len(),
+                len.div_ceil(3) * 4,
+                "encoded length for len {len}"
+            );
+            assert_eq!(decode(&encoded).unwrap(), data, "round trip for len {len}");
+        }
+    }
 }
