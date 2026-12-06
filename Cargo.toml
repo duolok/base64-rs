@@ -3,6 +3,14 @@ name = "base64-rs"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+bench = false
+
+[[bin]]
+name = "base64-rs"
+path = "src/main.rs"
+bench = false
+
 [dependencies]
 
 [dev-dependencies]
