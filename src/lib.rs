@@ -12,7 +12,7 @@ const DECODE: [u8; 256] = {
 };
 
 pub fn encode(input: &[u8]) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let mut buf = [0u8; 3];
         buf[..chunk.len()].copy_from_slice(chunk);
@@ -23,8 +23,8 @@ pub fn encode(input: &[u8]) -> String {
         let i2 = (n >> 6) & 0x3F;
         let i3 = n & 0x3F;
 
-        let indicies = [i0, i1, i2, i3];
-        for (pos, idx) in indicies.iter().enumerate() {
+        let indices = [i0, i1, i2, i3];
+        for (pos, idx) in indices.iter().enumerate() {
             if pos <= chunk.len() {
                 out.push(ALPHABET[*idx as usize] as char);
             } else {
