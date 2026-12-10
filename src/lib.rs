@@ -12,7 +12,12 @@ const DECODE: [u8; 256] = {
 };
 
 pub fn encode(input: &[u8]) -> String {
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut out = Vec::with_capacity(input.len().div_ceil(3) * 4);
+    encode_scalar(input, &mut out);
+    String::from_utf8(out).unwrap()
+}
+
+pub fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
     for chunk in input.chunks(3) {
         let mut buf = [0u8; 3];
         buf[..chunk.len()].copy_from_slice(chunk);
@@ -26,14 +31,12 @@ pub fn encode(input: &[u8]) -> String {
         let indices = [i0, i1, i2, i3];
         for (pos, idx) in indices.iter().enumerate() {
             if pos <= chunk.len() {
-                out.push(ALPHABET[*idx as usize] as char);
+                out.push(ALPHABET[*idx as usize]);
             } else {
-                out.push('=');
+                out.push(b'=');
             }
         }
     }
-
-    out
 }
 
 #[derive(Debug, PartialEq)]
