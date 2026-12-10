@@ -20,7 +20,7 @@ pub fn encode(input: &[u8]) -> String {
     let done = 0;
 
     encode_scalar(&input[done..], &mut out);
-    String::from_utf8(out).unwrap()
+    unsafe { String::from_utf8_unchecked(out) }
 }
 
 fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
