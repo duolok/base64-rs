@@ -50,17 +50,28 @@ fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
     use std::arch::aarch64::*;
 
     let blocks = input.len() / 48;
-    let handled = blocks * 48;
+    if blocks == 0 {
+        return 0;
+    }
 
-    let (table, mask) = unsafe { (vld1q_u8_x4(ALPHABET.as_ptr()), vdupq_n_u8(0x3F)) };
+    out.reserve(blocks * 64);
 
-    for block in input[..handled].chunks_exact(48) {
-        let mut indices = [0u8; 64];
+    // SAFETY: NEON is always available on aarch64. ALPHABET is exactly 64
+    // bytes, which is what vld1q_u8_x4 reads. The loop runs `blocks` times;
+    // each pass reads 48 bytes (blocks * 48 <= input.len()) and writes 64
+    // bytes into the capacity reserved above. `set_len` only counts bytes
+    // that were written.
 
-        unsafe {
+    unsafe {
+        let table = vld1q_u8_x4(ALPHABET.as_ptr());
+        let mask = vdupq_n_u8(0x3F);
+
+        let mut src = input.as_ptr();
+        let mut dst = out.as_mut_ptr().add(out.len());
+
+        for _ in 0..blocks {
             // loads 48 bytes and deals them int o3 registers. x3 means split in 3
-            let uint8x16x3_t(a, b, c) = vld3q_u8(block.as_ptr());
-            let mask = vdupq_n_u8(0x3F);
+            let uint8x16x3_t(a, b, c) = vld3q_u8(src);
 
             // v means vector, q means 16 byte register and u8 element type
             // scalar bit math
@@ -74,19 +85,22 @@ fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
             // c & 0x3F
             let i3 = vandq_u8(c, mask);
 
-            let c0 = vqtbl4q_u8(table, i0);
-            let c1 = vqtbl4q_u8(table, i1);
-            let c2 = vqtbl4q_u8(table, i2);
-            let c3 = vqtbl4q_u8(table, i3);
+            let chars = uint8x16x4_t(
+                vqtbl4q_u8(table, i0),
+                vqtbl4q_u8(table, i1),
+                vqtbl4q_u8(table, i2),
+                vqtbl4q_u8(table, i3),
+            );
+            vst4q_u8(dst, chars);
 
-            // opposite of vld3q_u8. tkaes 4 registers and interleaves them as it writes
-            vst4q_u8(indices.as_mut_ptr(), uint8x16x4_t(c0, c1, c2, c3));
+            src = src.add(48);
+            dst = dst.add(64);
         }
 
-        out.extend_from_slice(&indices);
+        out.set_len(out.len() + blocks * 64);
     }
 
-    handled
+    blocks * 48
 }
 
 #[derive(Debug, PartialEq)]
