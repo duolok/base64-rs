@@ -13,7 +13,13 @@ const DECODE: [u8; 256] = {
 
 pub fn encode(input: &[u8]) -> String {
     let mut out = Vec::with_capacity(input.len().div_ceil(3) * 4);
-    encode_scalar(input, &mut out);
+
+    #[cfg(target_arch = "aarch64")]
+    let done = encode_neon(input, &mut out);
+    #[cfg(not(target_arch = "aarch64"))]
+    let done = 0;
+
+    encode_scalar(&input[done..], &mut out);
     String::from_utf8(out).unwrap()
 }
 
@@ -37,6 +43,13 @@ fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
             }
         }
     }
+}
+
+#[cfg(target_arch = "aarch64")]
+fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
+    let blocks = input.len() / 48;
+    let _ = (blocks, out);
+    0
 }
 
 #[derive(Debug, PartialEq)]
