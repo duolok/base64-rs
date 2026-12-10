@@ -17,7 +17,7 @@ pub fn encode(input: &[u8]) -> String {
     String::from_utf8(out).unwrap()
 }
 
-pub fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
+fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
     for chunk in input.chunks(3) {
         let mut buf = [0u8; 3];
         buf[..chunk.len()].copy_from_slice(chunk);
