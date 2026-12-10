@@ -47,12 +47,41 @@ fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
 
 #[cfg(target_arch = "aarch64")]
 fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
+    use std::arch::aarch64::*;
+
     let blocks = input.len() / 48;
     let handled = blocks * 48;
 
     for block in input[..handled].chunks_exact(48) {
-        encode_scalar(block, out);
+        let mut indices = [0u8; 64];
+
+        unsafe {
+            // loads 48 bytes and deals them int o3 registers. x3 means split in 3
+            let uint8x16x3_t(a, b, c) = vld3q_u8(block.as_ptr());
+            let mask = vdupq_n_u8(0x3F);
+
+            // v means vector, q means 16 byte register and u8 element type
+            // scalar bit math
+            // a >> 2 | top 6 bits of a
+            let i0 = vshrq_n_u8::<2>(a);
+
+            // ((a << 4) | (b >> 4)) & 0x3F
+            let i1 = vandq_u8(vorrq_u8(vshlq_n_u8::<4>(a), vshrq_n_u8::<4>(b)), mask);
+            // ((b << 2) | (c >> 6)) & 0x3F
+            let i2 = vandq_u8(vorrq_u8(vshlq_n_u8::<2>(b), vshrq_n_u8::<6>(c)), mask);
+            // c & 0x3F
+            let i3 = vandq_u8(c, mask);
+
+            // opposite of vld3q_u8. tkaes 4 registers and interleaves them as it writes
+            vst4q_u8(indices.as_mut_ptr(), uint8x16x4_t(i0, i1, i2, i3));
+        }
+
+        // turns each index into its character
+        for i in indices {
+            out.push(ALPHABET[i as usize]);
+        }
     }
+
     handled
 }
 
