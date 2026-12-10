@@ -212,4 +212,16 @@ mod tests {
             assert_eq!(decode(&encoded).unwrap(), data, "round trip for len {len}");
         }
     }
+
+    #[test]
+    fn neon_matches_scalar() {
+        let data: Vec<u8> = (0..1000u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+        for len in 0..=data.len() {
+            let mut expected = Vec::new();
+            encode_scalar(&data[..len], &mut expected);
+            assert_eq!(encode(&data[..len]).as_bytes(), expected, "len {len}");
+        }
+    }
 }
