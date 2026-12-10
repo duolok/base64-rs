@@ -52,6 +52,8 @@ fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
     let blocks = input.len() / 48;
     let handled = blocks * 48;
 
+    let (table, mask) = unsafe { (vld1q_u8_x4(ALPHABET.as_ptr()), vdupq_n_u8(0x3F)) };
+
     for block in input[..handled].chunks_exact(48) {
         let mut indices = [0u8; 64];
 
@@ -72,14 +74,16 @@ fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
             // c & 0x3F
             let i3 = vandq_u8(c, mask);
 
+            let c0 = vqtbl4q_u8(table, i0);
+            let c1 = vqtbl4q_u8(table, i1);
+            let c2 = vqtbl4q_u8(table, i2);
+            let c3 = vqtbl4q_u8(table, i3);
+
             // opposite of vld3q_u8. tkaes 4 registers and interleaves them as it writes
-            vst4q_u8(indices.as_mut_ptr(), uint8x16x4_t(i0, i1, i2, i3));
+            vst4q_u8(indices.as_mut_ptr(), uint8x16x4_t(c0, c1, c2, c3));
         }
 
-        // turns each index into its character
-        for i in indices {
-            out.push(ALPHABET[i as usize]);
-        }
+        out.extend_from_slice(&indices);
     }
 
     handled
