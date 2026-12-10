@@ -48,8 +48,12 @@ fn encode_scalar(input: &[u8], out: &mut Vec<u8>) {
 #[cfg(target_arch = "aarch64")]
 fn encode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
     let blocks = input.len() / 48;
-    let _ = (blocks, out);
-    0
+    let handled = blocks * 48;
+
+    for block in input[..handled].chunks_exact(48) {
+        encode_scalar(block, out);
+    }
+    handled
 }
 
 #[derive(Debug, PartialEq)]
