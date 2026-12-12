@@ -1,3 +1,5 @@
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 const DECODE: [u8; 256] = {
@@ -303,6 +305,19 @@ mod tests {
             let mut expected = Vec::new();
             encode_scalar(&data[..len], &mut expected);
             assert_eq!(encode(&data[..len]).as_bytes(), expected, "len {len}");
+        }
+    }
+
+    #[test]
+    fn decode_neon_matches_scalar() {
+        let data: Vec<u8> = (0..1000u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+        for len in 0..=data.len() {
+            let encoded = encode(&data[..len]);
+            let mut expected = Vec::new();
+            decode_scalar(encoded.as_bytes(), &mut expected).unwrap();
+            assert_eq!(decode(&encoded).unwrap(), expected, "len {len}");
         }
     }
 }
