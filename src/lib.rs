@@ -152,10 +152,71 @@ fn decode_scalar(input: &[u8], out: &mut Vec<u8>) -> Result<(), DecodeError> {
 }
 
 #[cfg(target_arch = "aarch64")]
+const NEON_DECODE: [u8; 128] = {
+    let mut t = [0xFFu8; 128];
+    let mut i = 0;
+    while i < 64 {
+        t[ALPHABET[i] as usize] = i as u8;
+        i += 1;
+    }
+    t
+};
+
+#[cfg(target_arch = "aarch64")]
 fn decode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
+    use std::arch::aarch64::*;
     let blocks = input.len().saturating_sub(4) / 64;
-    let _ = (blocks, out);
-    0
+
+    if blocks == 0 {
+        return 0;
+    }
+
+    // NEON is always available on aarch64. NEON_DECODE is 128 bytes,
+    // read as two 64-byte halves
+    let (lo, hi, sixty_four) = unsafe {
+        (
+            vld1q_u8_x4(NEON_DECODE.as_ptr()),
+            vld1q_u8_x4(NEON_DECODE.as_ptr().add(64)),
+            vdupq_n_u8(64),
+        )
+    };
+
+    let mut done = 0;
+    for block in input[..blocks * 64].chunks_exact(64) {
+        let mut values = [0u8; 64];
+
+        let valid = unsafe {
+            let uint8x16x4_t(c0, c1, c2, c3) = vld4q_u8(block.as_ptr());
+
+            let lookup = |c| vqtbx4q_u8(vqtbl4q_u8(lo, c), hi, vsubq_u8(c, sixty_four));
+            let v0 = lookup(c0);
+            let v1 = lookup(c1);
+            let v2 = lookup(c2);
+            let v3 = lookup(c3);
+
+            let bad = vorrq_u8(
+                vorrq_u8(vorrq_u8(v0, c0), vorrq_u8(v1, c1)),
+                vorrq_u8(vorrq_u8(v2, c2), vorrq_u8(v3, c3)),
+            );
+
+            vst4q_u8(values.as_mut_ptr(), uint8x16x4_t(v0, v1, v2, v3));
+            vmaxvq_u8(bad) < 0x80
+        };
+
+        if !valid {
+            break;
+        }
+
+        for v in values.chunks_exact(4) {
+            out.push((v[0] << 2) | (v[1] >> 4));
+            out.push((v[1] << 4) | (v[2] >> 2));
+            out.push((v[2] << 6) | v[3]);
+        }
+
+        done += 1;
+    }
+
+    done * 64
 }
 
 fn value(c: u8) -> Result<u32, DecodeError> {
