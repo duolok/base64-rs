@@ -117,7 +117,13 @@ pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
     }
 
     let mut out = Vec::with_capacity(input.len() / 4 * 3);
-    decode_scalar(input, &mut out)?;
+
+    #[cfg(target_arch = "aarch64")]
+    let done = decode_neon(input, &mut out);
+    #[cfg(not(target_arch = "aarch64"))]
+    let done = 0;
+
+    decode_scalar(&input[done..], &mut out)?;
     Ok(out)
 }
 
@@ -143,6 +149,13 @@ fn decode_scalar(input: &[u8], out: &mut Vec<u8>) -> Result<(), DecodeError> {
     }
 
     Ok(())
+}
+
+#[cfg(target_arch = "aarch64")]
+fn decode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
+    let blocks = input.len().saturating_sub(4) / 64;
+    let _ = (blocks, out);
+    0
 }
 
 fn value(c: u8) -> Result<u32, DecodeError> {
