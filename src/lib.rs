@@ -170,25 +170,25 @@ fn decode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
     if blocks == 0 {
         return 0;
     }
-
-    // NEON is always available on aarch64. NEON_DECODE is 128 bytes,
-    // read as two 64-byte halves
-    let (lo, hi, sixty_four) = unsafe {
-        (
-            vld1q_u8_x4(NEON_DECODE.as_ptr()),
-            vld1q_u8_x4(NEON_DECODE.as_ptr().add(64)),
-            vdupq_n_u8(64),
-        )
-    };
+    out.reserve(blocks * 48);
 
     let mut done = 0;
-    for block in input[..blocks * 64].chunks_exact(64) {
-        let mut values = [0u8; 64];
+    unsafe {
+        let lo = vld1q_u8_x4(NEON_DECODE.as_ptr());
+        let hi = vld1q_u8_x4(NEON_DECODE.as_ptr().add(64));
+        let sixty_four = vdupq_n_u8(64);
 
-        let valid = unsafe {
-            let uint8x16x4_t(c0, c1, c2, c3) = vld4q_u8(block.as_ptr());
+        let mut src = input.as_ptr();
+        let mut dst = out.as_mut_ptr().add(out.len());
 
-            let lookup = |c| vqtbx4q_u8(vqtbl4q_u8(lo, c), hi, vsubq_u8(c, sixty_four));
+        let lookup = |c: uint8x16_t| {
+            let v = vqtbl4q_u8(lo, c);
+            vqtbx4q_u8(v, hi, vsubq_u8(c, sixty_four))
+        };
+
+        for _ in 0..blocks {
+            let uint8x16x4_t(c0, c1, c2, c3) = vld4q_u8(src);
+
             let v0 = lookup(c0);
             let v1 = lookup(c1);
             let v2 = lookup(c2);
@@ -199,21 +199,22 @@ fn decode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
                 vorrq_u8(vorrq_u8(v2, c2), vorrq_u8(v3, c3)),
             );
 
-            vst4q_u8(values.as_mut_ptr(), uint8x16x4_t(v0, v1, v2, v3));
-            vmaxvq_u8(bad) < 0x80
-        };
+            if vmaxvq_u8(bad) >= 0x80 {
+                break;
+            }
 
-        if !valid {
-            break;
+            let b0 = vorrq_u8(vshlq_n_u8::<2>(v0), vshrq_n_u8::<4>(v1));
+            let b1 = vorrq_u8(vshlq_n_u8::<4>(v1), vshrq_n_u8::<2>(v2));
+            let b2 = vorrq_u8(vshlq_n_u8::<6>(v2), v3);
+
+            vst3q_u8(dst, uint8x16x3_t(b0, b1, b2));
+
+            src = src.add(64);
+            dst = dst.add(48);
+            done += 1;
         }
 
-        for v in values.chunks_exact(4) {
-            out.push((v[0] << 2) | (v[1] >> 4));
-            out.push((v[1] << 4) | (v[2] >> 2));
-            out.push((v[2] << 6) | v[3]);
-        }
-
-        done += 1;
+        out.set_len(out.len() + done * 48);
     }
 
     done * 64
