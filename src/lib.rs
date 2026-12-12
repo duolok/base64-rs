@@ -111,13 +111,19 @@ pub enum DecodeError {
 }
 
 pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
+    let input = input.as_bytes();
     if !input.len().is_multiple_of(4) {
         return Err(DecodeError::InvalidLength);
     }
 
-    let chunk_count = input.len() / 4;
     let mut out = Vec::with_capacity(input.len() / 4 * 3);
-    for (i, chunk) in input.as_bytes().chunks(4).enumerate() {
+    decode_scalar(input, &mut out)?;
+    Ok(out)
+}
+
+fn decode_scalar(input: &[u8], out: &mut Vec<u8>) -> Result<(), DecodeError> {
+    let chunk_count = input.len() / 4;
+    for (i, chunk) in input.chunks(4).enumerate() {
         let pad = chunk.iter().filter(|&&b| b == b'=').count();
         let is_last = i + 1 == chunk_count;
 
@@ -136,7 +142,7 @@ pub fn decode(input: &str) -> Result<Vec<u8>, DecodeError> {
         out.extend_from_slice(&bytes[..3 - pad]);
     }
 
-    Ok(out)
+    Ok(())
 }
 
 fn value(c: u8) -> Result<u32, DecodeError> {
