@@ -22,6 +22,9 @@ pub fn encode(input: &[u8]) -> String {
     let done = 0;
 
     encode_scalar(&input[done..], &mut out);
+
+    // SAFETY: every byte in `out` comes from ALPHABET or is b'=', so it is
+    // ASCII and therefore valid UTF-8.
     unsafe { String::from_utf8_unchecked(out) }
 }
 
@@ -175,6 +178,12 @@ fn decode_neon(input: &[u8], out: &mut Vec<u8>) -> usize {
     out.reserve(blocks * 48);
 
     let mut done = 0;
+
+    // SAFETY: NEON is always available on aarch64. NEON_DECODE is 128 bytes,
+    // read as two 64-byte halves. The loop runs at most `blocks` times; each
+    // pass reads 64 bytes (blocks * 64 <= input.len()) and writes 48 bytes
+    // into the capacity reserved above. `set_len` counts only blocks that
+    // were fully written.
     unsafe {
         let lo = vld1q_u8_x4(NEON_DECODE.as_ptr());
         let hi = vld1q_u8_x4(NEON_DECODE.as_ptr().add(64));
