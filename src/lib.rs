@@ -320,4 +320,40 @@ mod tests {
             assert_eq!(decode(&encoded).unwrap(), expected, "len {len}");
         }
     }
+
+    #[test]
+    fn decode_errors_inside_neon_blocks() {
+        let data: Vec<u8> = (0..300u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+
+        let encoded = encode(&data);
+        for pos in [0, 1, 37, 63, 64, 100, 383, 384, 399] {
+            for bad in [b'*', b'=', 0x80u8, 0xFF] {
+                let mut bytes = encoded.clone().into_bytes();
+                bytes[pos] = bad;
+                let expected = if bad == b'=' {
+                    // '=' at the very end is valid padding; elsewhere it is not.
+                    let mut out = Vec::new();
+                    decode_scalar(&bytes, &mut out).err()
+                } else {
+                    Some(DecodeError::InvalidChar(bad as char))
+                };
+
+                let got = match std::str::from_utf8(&bytes) {
+                    Ok(s) => decode(s).err(),
+                    Err(_) => {
+                        let mut out = Vec::new();
+                        #[cfg(target_arch = "aarch64")]
+                        let done = decode_neon(&bytes, &mut out);
+                        #[cfg(not(target_arch = "aarch64"))]
+                        let done = 0;
+                        decode_scalar(&bytes[done..], &mut out).err()
+                    }
+                };
+
+                assert_eq!(got, expected, "pos {pos}, byte {bad:#x}");
+            }
+        }
+    }
 }
